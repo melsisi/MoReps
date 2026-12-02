@@ -2,7 +2,7 @@
 
 **One Mo rep.**
 
-A mobile-first personal training app built for a FitRx 60 lb set, neighborhood rings and bars, a pool, and Tuesday volleyball. No build step, runtime dependencies, external fonts, analytics, or paid services.
+A mobile-first personal training app for Club Studio Irvine / Jeffrey Rd, with three machine lifting days, two class days, and additional Tuesday volleyball. The earlier home and playground exercises and logs remain available. No build step, runtime dependencies, external fonts, analytics, or paid services.
 
 ## Use locally
 
@@ -30,8 +30,8 @@ The included workflow runs the data tests and publishes only the app files. All 
 
 ## What works
 
-- Responsive dashboard and weekly schedule, with three strength sessions, Tuesday volleyball, pool conditioning, and recovery.
-- Original animated SVG joint diagrams for all 26 available movements; individual cues, pause/play, and reduced-motion support. These are illustrative movement guides, not motion capture or form assessments.
+- Responsive dashboard and weekly schedule, with three machine strength sessions, two classes, Tuesday volleyball, and weekend recovery.
+- Original animated SVG joint diagrams for all 38 available movements; individual cues, pause/play, and reduced-motion support. These are illustrative movement guides, not motion capture or form assessments.
 - Guided workouts: manual reps/seconds and load entry, each-side reminders, set checkmarks, two-minute rest timers, extra rest, undo, skip, partial-session saves, and reload-safe resume.
 - Build is the default intensity: full planned sets, usually 1–2 clean reps in reserve on strength movements. Foundation uses two sets in weeks 1–2. Rep ranges and instructions explain when to add resistance. Workloads are not medically assessed or automatically personalized from wearable data.
 - XP, levels, earned milestones, actual activity-minute charts, XP history, session journal, weight tracking, and protein logs.
@@ -57,3 +57,13 @@ Training sources are linked in **Your setup → Program notes & sources**. A fir
 - Timed sets have start/pause/resume/reset, reload-safe deadlines, explicit side changes for unilateral work, and manual logging after completion. Timer completion itself never awards XP or logs work. Set the actual duration manually after resetting if you finish early. Sounds require an open, awake browser; background iOS notifications are not implemented.
 - Active workouts save their exercise IDs and set targets. New training modes and programme edits apply to the next workout. Pre-update active workouts retain the legacy plan. Logs, rewards, and backups remain compatible.
 - Carry seconds are excluded from repetition-based load volume. Rest remains two minutes, extendable. Follow the Train page effort and progression guidance; soreness is not a training target.
+
+## Club Studio mode (1.2)
+
+- Lift Monday (full body), Wednesday (upper), Thursday (lower). Easy 8-minute run/walk finishers are optional and skipping them does not cancel strength completion.
+- Tuesday CS4 12:15–13:05 plus evening volleyball. Friday heated Yoga Sculpt 12:15; allow until 13:05. These are reference listings checked December 1, 2026, not reservations or a live schedule feed. Recheck after December 7. Yoga Sculpt has conflicting published lengths (45 minutes in the listing, 50 in the FAQ); allow 50 and confirm when booking. No matching weekday boxing slot was found.
+- Start preference: 10:00 exactly, or 11:15 onward; class cutoff 13:05, lifting cutoff 13:00. Machine availability is unverified: the catalog contains common machine patterns, not a claimed inventory of the club.
+- Each exact machine has its own identity, unit, uniform stack increment, minimum/maximum labels and setup notes. First-use submaximal trials start at the minimum and stop after three trials. A conservative starting point can take multiple later sessions to refine. Staff must check fit/technique; no 1RM testing or machine-to-machine load conversion.
+- Working load is prescribed and effort is required. Low reps or form-limit effort reduce the next load. Two completed exposures at the top of the rep range earn one increment only if it is at most 10%; larger stack jumps need an approved smaller increment. Profile updates apply when saving a workout so undo does not duplicate progression.
+- Machine data and prescriptions survive reloads and JSON backups. Old active workouts preserve their old exercise list. Load volume normalizes kg to lb; pin labels still are not comparable between machines.
+- Live Apple Watch/AirPods HR is not implemented in the website. HealthKit requires a native app and user authorization. The UI clearly reports no connection and directs users to Apple Workout/Fitness. No heart data is generated or uploaded. Optional manual Watch pulse check-ins are stored on this device and in exported backups; age is optional for a 50–70% age-estimated aerobic reference. Lifting has no pulse target.
