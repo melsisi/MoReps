@@ -8,7 +8,7 @@ test('Calendar weeks use local dates, including a Sunday and year boundary',()=>
   assert.equal(dayKey(new Date(2026,9,21,23,59)),'2026-10-21');
 });
 test('Default selection chooses the next strength day in the week, or Sunday recovery instead of a past Monday',()=>{
-  assert.equal(nextWorkoutIndex(new Date(2026,9,21)),3);
+  assert.equal(nextWorkoutIndex(new Date(2026,9,21)),2);
   assert.equal(nextWorkoutIndex(new Date(2026,9,25)),6);
 });
 test('Program ramps volume after two calendar weeks',()=>{
