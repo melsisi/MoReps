@@ -1,4 +1,4 @@
-import {validateMachine} from './coach.mjs';
+import {validateMachine,validateReadiness} from './coach.mjs';
 import { EXERCISES, PROFILE, WEEK, WORKOUTS, LEGACY_PLANS } from './data.mjs';
 export const STORAGE_KEY = 'kinetic.v1';
 export function makeId() { return globalThis.crypto?.randomUUID?.() || `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,12)}`; }
@@ -14,7 +14,7 @@ export function weekDates(date = new Date()) {
   return Array.from({length:7},(_,i)=>{ const d=new Date(start); d.setDate(d.getDate()+i); return dayKey(d); });
 }
 export function defaultState() {
-  return { version:1, createdAt:new Date().toISOString(), programStart:dayKey(), profile:{...PROFILE}, sessions:[], meals:[], weights:[], activities:[], proteinRewards:[], activeSession:null, machines:{},machineAssignments:{},pulseLogs:[], preferences:{ sound:false, intensity:'build' }, lastSeenLevel:1 };
+  return { version:1, createdAt:new Date().toISOString(), programStart:dayKey(), profile:{...PROFILE}, sessions:[], meals:[], weights:[], activities:[], proteinRewards:[], activeSession:null, machines:{},machineAssignments:{},pulseLogs:[],coaching:null,coachPain:[],proteinChecks:[], preferences:{ sound:false, intensity:'build' }, lastSeenLevel:1 };
 }
 export function programWeek(state, date = new Date()) {
   const start=monday(parseDay(state.programStart)); const now=monday(date);
@@ -65,6 +65,17 @@ export function validateBackup(data) {
   for(const m of data.meals) if(!validDate(m.date)||!number(m.grams,1,250)||typeof m.id!=='string'||typeof m.name!=='string') throw new Error('Invalid protein log.');
   for(const w of data.weights) if(!validDate(w.date)||!number(w.value,50,600)) throw new Error('Invalid weight log.');
   const validId=id=>typeof id==='string'&&/^[a-z0-9-]{1,80}$/i.test(id);
+  if(data.coaching!=null){const c=data.coaching;if(c.version!==1||typeof c.enabled!=='boolean'||!validId(c.enrollment)||!number(c.enrolledAt,0,1e15)||c.goal!=='balanced'||!['returning','regular'].includes(c.background)||!['none','yes'].includes(c.limitations)||typeof c.notes!=='string'||c.notes.length>300||!['grams','meals'].includes(c.proteinHabit))throw new Error('Invalid coaching profile.');if(c.lastCheck&&(!number(c.lastCheck.at,0,1e15)||!Object.hasOwn(WORKOUTS,c.lastCheck.workout)||!validateReadiness(c.lastCheck.readiness)))throw new Error('Invalid Coach check-in.');}
+  data.coachPain??=[];data.proteinChecks??=[];
+  if(!Array.isArray(data.coachPain)||data.coachPain.length>10000||data.coachPain.some(p=>!validId(p.id)||!validDate(p.date)||!number(p.time,0,1e15)||!Object.hasOwn(EXERCISES,p.exerciseId)||typeof p.resolved!=='boolean'||p.machineKey!==undefined&&!validId(p.machineKey)||p.reviewedAt!==undefined&&!number(p.reviewedAt,p.time,1e15)))throw new Error('Invalid movement hold.');
+  if(!Array.isArray(data.proteinChecks)||data.proteinChecks.length>100000||data.proteinChecks.some(p=>!validDate(p.date)||!['breakfast','lunch','dinner','snack'].includes(p.slot)))throw new Error('Invalid protein habit log.');
+  for(const s of [...data.sessions,...(data.activeSession?[data.activeSession]:[])]){
+    if(s.coach&&(!validId(s.coach.enrollment)||!['return','build'].includes(s.coach.phase)||!Number.isInteger(s.coach.visit)||!number(s.coach.visit,1,100000)||!validateReadiness(s.coach.readiness)||typeof s.coach.gentle!=='boolean'||['classCaution','recoveryCaution'].some(k=>s.coach[k]!==undefined&&typeof s.coach[k]!=='boolean')||![2,3].includes(s.coach.reserve)))throw new Error('Invalid coached session.');
+    if(s.bridgeHolds&&(!Array.isArray(s.bridgeHolds)||!s.bridgeHolds.every(id=>EXERCISES[id]?.machine)))throw new Error('Invalid machine trial choice.');
+    if(s.coach?.raised&&(!Array.isArray(s.coach.raised)||s.coach.raised.length>2||!s.coach.raised.every(id=>Object.hasOwn(EXERCISES,id))))throw new Error('Invalid coached set increase.');
+    if(s.coach&&(!s.targets||!s.exerciseIds||s.exerciseIds.some(id=>!Object.hasOwn(EXERCISES,id)||!Number.isInteger(s.targets[id])||!number(s.targets[id],1,5))))throw new Error('Invalid coached set targets.');
+    if(s.sets.some(v=>v.effort!==undefined&&!['easy','target','limit'].includes(v.effort)||v.machineKey!==undefined&&!validId(v.machineKey)||v.prescribedBefore!==undefined&&!number(v.prescribedBefore,0,2000)))throw new Error('Invalid set feedback.');
+  }
   const checkSession=s=>s&&validDate(s.date)&&validId(s.id)&&Object.hasOwn(WORKOUTS,s.workoutId)&&Array.isArray(s.sets)&&s.sets.every(v=>Object.hasOwn(EXERCISES,v.exerciseId)&&number(v.reps,1,600)&&Number.isInteger(v.reps)&&number(v.weight,0,EXERCISES[v.exerciseId]?.machine?2000:500)&&number(v.setNumber,1,10));
   for(const s of data.sessions) if(!checkSession(s)||!['complete','partial'].includes(s.status)||!number(s.startedAt,0,1e15)||!number(s.endedAt,s.startedAt,1e15)) throw new Error('Invalid training log.');
   if(data.activeSession) {
@@ -72,7 +83,7 @@ export function validateBackup(data) {
     if(!checkSession(s)||!Object.hasOwn(WORKOUTS,s.workoutId)||!number(s.exerciseIndex,0,20)||!number(s.week,1,1000)||!Array.isArray(s.skipped)||!s.skipped.every(id=>Object.hasOwn(EXERCISES,id))||!Number.isFinite(s.startedAt)||(s.restUntil!==null&&!number(s.restUntil,0,1e15))) throw new Error('Invalid workout in progress.');
   }
   for(const m of data.meals) if(!validId(m.id)) throw new Error('Invalid protein entry ID.');
-  for(const a of data.activities) if(!validDate(a.date)||!validId(a.id)||!['swim','recovery','volleyball','yoga','cs4','boxing'].includes(a.type)||!number(a.minutes,a.type==='recovery'&&a.rest===true?0:1,300)) throw new Error('Invalid activity log.');
+  for(const a of data.activities) if(!validDate(a.date)||!validId(a.id)||!['swim','recovery','volleyball','yoga','cs4','boxing'].includes(a.type)||!number(a.minutes,a.type==='recovery'&&a.rest===true?0:1,300)||a.effort!==undefined&&(!Number.isInteger(a.effort)||!number(a.effort,1,10))) throw new Error('Invalid activity log.');
   if(!data.proteinRewards.every(validDate)) throw new Error('Invalid rewards.');
   if(data.activeSession) {
     const s=data.activeSession;
