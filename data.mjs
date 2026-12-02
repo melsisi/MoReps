@@ -1,6 +1,6 @@
 export const PROFILE = {
   startingWeight: null, proteinTarget: 120,
-  equipment: 'FitRx · 60 lb set', dailyMinutes: 60,
+  equipment: 'Club Studio · Irvine Jeffrey Rd', dailyMinutes: 60,
 };
 
 export const EXERCISES = {
@@ -34,20 +34,44 @@ export const EXERCISES = {
 
 };
 
+// Generic machine patterns: confirm the actual machine and stack on your first visit.
+const machine=(name,short,group,muscle,cues)=>({name,short,group,muscle,move:short, min:8,max:12,sets:3,weighted:true,machine:true,factor:1,unit:'stack load',cues,tip:'Ask club staff to demonstrate the seat and range settings. Save this exact machine and its pin increments; another machine needs its own setup.'});
+Object.assign(EXERCISES,{
+  legpress:machine('Seated leg press','legpress','leg','Quads · glutes',['Set the seat so your pelvis stays supported throughout.','Keep feet flat and knees tracking with your toes.','Press without locking knees; return only as far as your pelvis stays still.']),
+  chestmachine:machine('Seated chest press','chestmachine','push','Chest · triceps',['Adjust the seat so handles align near mid-chest.','Keep your back supported and shoulders comfortable.','Press without locking elbows; return with control.']),
+  rowmachine:machine('Seated row machine','rowmachine','pull','Back · biceps',['Set the chest pad and seat; keep feet supported.','Pull handles toward your ribs without leaning backward.','Return slowly, keeping your chest supported.']),
+  legcurl:machine('Seated leg curl','legcurl','hamstring','Hamstrings',['Align the machine pivot with your knee joint.','Secure the thigh pad and set the ankle pad above your heels.','Curl through a comfortable range without lifting your hips.']),
+  lateralMachine:machine('Lateral raise machine','lateralMachine','shoulder','Side shoulders',['Align the seat and pads as shown on this machine.','Raise elbows within a comfortable range without shrugging.','Lower slowly and keep your trunk still.']),
+  pulldown:machine('Lat pulldown','pulldown','pull','Back · biceps',['Secure the thigh pads and use a comfortable grip.','Pull toward your upper chest with a small, steady backward lean.','Do not pull behind your neck or swing your body.']),
+  shoulderMachine:machine('Seated shoulder press','shoulderMachine','push','Shoulders · triceps',['Set the seat so handles start around shoulder level.','Keep ribs down and back against the support.','Press within a comfortable range without arching.']),
+  curlmachine:machine('Biceps curl machine','curlmachine','curl','Biceps',['Adjust the seat and align elbows with the machine pivot.','Keep upper arms supported as you curl.','Lower with control without snapping elbows straight.']),
+  triceps:machine('Cable triceps pressdown','triceps','triceps','Triceps',['Choose a secure cable attachment and stand tall.','Keep elbows near your sides; extend without leaning your weight onto the handle.','Return slowly, with shoulders still.']),
+  easyrun:{name:'8-minute easy run / walk',short:'Run finisher',move:'easyrun',group:'cardio',muscle:'Easy conditioning',min:480,max:480,sets:1,timed:true,run:true,cues:['Start with 2 minutes of brisk walking.','Alternate an easy jog with walking for 5 minutes; keep a conversational effort.','Finish with 1 minute of walking. Skip the jog if legs feel beaten up from classes or volleyball.'],tip:'Lift first. This is an easy finish, not a sprint test. Stop for chest pain, faintness or unusual breathlessness.'}
+});
+for(const [id,e] of Object.entries(EXERCISES))if(e.machine){e.move=id;e.short=e.name;}
+EXERCISES.legextension=machine('Leg extension machine','legextension','leg','Quads',['Align the pivot with your knee joint and keep your back supported.','Place the shin pad above the ankle, as shown on the machine.','Extend smoothly without snapping the knees straight; lower with control.']);
+EXERCISES.legextension.move='legextension';EXERCISES.legextension.short='Leg extension';
+EXERCISES.calfmachine=machine('Seated calf raise machine','calfmachine','calf','Calves',['Ask staff to set the thigh pad and foot position.','Keep the balls of your feet supported and raise your heels smoothly.','Lower through a comfortable range without bouncing.']);
+EXERCISES.calfmachine.move='calfmachine';EXERCISES.calfmachine.short='Seated calf raise';
+export const CLASS_SCHEDULE={checked:'2026-12-01',expires:'2026-12-07',url:'https://www.clubstudiofitness.com/Pages/ClassReservation.aspx?clubid=1347',cs4:{start:'12:15',end:'13:05',minutes:50,label:'CS4',note:'Listed Tuesday slot. Book separately; availability changes.'},yoga:{start:'12:15',end:'13:05',minutes:50,label:'Heated Yoga Sculpt',note:'Friday slot. Listing says 45 min; allow 50 min per club FAQ. Confirm duration when booking.'}};
+export const GYM_WORKOUT_IDS=['gymA','gymB','gymC'];
 export const WORKOUTS = {
   homeA: { id: 'homeA', title: 'Home strength A', headline: ['BUILD', 'MODE.'], place: 'At home', icon: 'home', color: 'lime', description: 'Big moves. Real progress. Your FitRx set, put to work.', exerciseIds: ['squat', 'floorpress', 'row', 'rdl', 'altcurl', 'farmer'], duration: '45–60', demo: 'squat' },
   homeB: { id: 'homeB', title: 'Home strength B', headline: ['GET', 'STRONGER.'], place: 'At home', icon: 'home', color: 'lime', description: 'Build your legs, back, and chest. One good rep at a time.', exerciseIds: ['split', 'overhead', 'bstance', 'row', 'lateral', 'sideplank'], duration: '45–60', demo: 'split' },
   park: { id: 'park', title: 'Playground strength', headline: ['TAKE IT', 'OUTSIDE.'], place: 'The playground', icon: 'rings', color: 'orange', description: 'Rings, bars and a carry finisher. Bring light weights, or swap to bodyweight alternatives.', exerciseIds: ['bounds', 'pulluptuck', 'pushup', 'rotationlunge', 'ringrow', 'farmer'], duration: '50–60', demo: 'bounds' },
+  gymA:{id:'gymA',title:'Gym A · Build',headline:['NEW GYM.','MORE YOU.'],place:'Club Studio',icon:'dumbbell',color:'lime',description:'Your prescribed loads. Five machines. A short easy run to finish.',exerciseIds:['legpress','chestmachine','rowmachine','legcurl','lateralMachine','easyrun'],duration:'50–60',demo:'legpress'},
+  gymB:{id:'gymB',title:'Gym B · Upper',headline:['SHOW UP.','LEVEL UP.'],place:'Club Studio',icon:'dumbbell',color:'lime',description:'Upper-body focus before tomorrow’s lower-body session. Your saved loads lead the way.',exerciseIds:['chestmachine','pulldown','shoulderMachine','curlmachine','triceps','easyrun'],duration:'50–60',demo:'pulldown'},
+  gymC:{id:'gymC',title:'Gym C · Lower',headline:['ONE MO','GOOD REP.'],place:'Club Studio',icon:'dumbbell',color:'orange',description:'Lower-body focus. Controlled legs and core, then an optional easy run / walk.',exerciseIds:['legpress','legcurl','legextension','calfmachine','sideplank','easyrun'],duration:'50–60',demo:'chestmachine'},
 };
 
 export const WEEK = [
-  { day: 'Mon', name: 'Monday', type: 'strength', workout: 'homeA', title: 'Home strength A', icon: 'dumbbell' },
-  { day: 'Tue', name: 'Tuesday', type: 'volleyball', title: 'Volleyball', icon: 'ball', minutes: 120 },
-  { day: 'Wed', name: 'Wednesday', type: 'recovery', title: 'Easy recovery', icon: 'leaf', minutes: 25 },
-  { day: 'Thu', name: 'Thursday', type: 'strength', workout: 'homeB', title: 'Home strength B', icon: 'dumbbell' },
-  { day: 'Fri', name: 'Friday', type: 'swim', title: 'Pool conditioning', icon: 'waves', minutes: 30 },
-  { day: 'Sat', name: 'Saturday', type: 'strength', workout: 'park', title: 'Playground strength', icon: 'rings' },
-  { day: 'Sun', name: 'Sunday', type: 'recovery', title: 'Rest & reset', icon: 'leaf', minutes: 25 },
+  {day:'Mon',name:'Monday',type:'strength',workout:'gymA',title:'Gym A · Full body',icon:'dumbbell'},
+  {day:'Tue',name:'Tuesday',type:'cs4',title:'CS4 12:15 + evening volleyball',icon:'heart',minutes:50},
+  {day:'Wed',name:'Wednesday',type:'strength',workout:'gymB',title:'Gym B · Upper',icon:'dumbbell'},
+  {day:'Thu',name:'Thursday',type:'strength',workout:'gymC',title:'Gym C · Lower',icon:'dumbbell'},
+  {day:'Fri',name:'Friday',type:'yoga',title:'Heated Yoga Sculpt 12:15',icon:'leaf',minutes:50},
+  {day:'Sat',name:'Saturday',type:'recovery',title:'Rest & reset',icon:'leaf',minutes:0},
+  {day:'Sun',name:'Sunday',type:'recovery',title:'Recover',icon:'leaf',minutes:0}
 ];
 
 export const SOURCES = [
@@ -62,3 +86,5 @@ export const LEGACY_PLANS = { homeA:['squat','floorpress','row','rdl','overhead'
 const groups={squat:'leg',split:'leg',lunge:'leg',calf:'calf',floorpress:'push',pushup:'push',overhead:'push',row:'pull',ringrow:'pull',rdl:'hinge',walkout:'hinge',curl:'curl',lateral:'shoulder',sideplank:'core',deadbug:'core'};
 for(const [id,e] of Object.entries(EXERCISES)) e.group??=groups[id];
 SOURCES.push(['Effort & muscle growth · Robinson et al.','https://pubmed.ncbi.nlm.nih.gov/38970765/'],['Muscle damage is not a growth target · Damas et al.','https://pubmed.ncbi.nlm.nih.gov/29282529/']);
+
+SOURCES.push(['Club Studio Jeffrey Rd · current class reservations','https://www.clubstudiofitness.com/Pages/ClassReservation.aspx?clubid=1347'],['Apple HealthKit setup','https://developer.apple.com/documentation/healthkit/setting-up-healthkit'],['AirPods Pro 3 heart-rate workouts','https://support.apple.com/en-us/123184'],['Resistance training progression · AHA','https://pmc.ncbi.nlm.nih.gov/articles/PMC11209834/']);
