@@ -30,6 +30,19 @@ const POSES = {
   assistpull:[pose({head:[155,130],s:[155,164],h:[164,218],el:[116,146],er:[205,146],wl:[112,108],wr:[208,108],kl:[115,239],kr:[219,239],fl:[100,278],fr:[233,278]}),pose({head:[155,91],s:[155,125],h:[164,192],el:[117,158],er:[204,158],wl:[112,108],wr:[208,108],kl:[115,224],kr:[219,224],fl:[100,278],fr:[233,278]})],
 
 };
+const seated=pose({head:[143,72],s:[143,111],h:[143,181],kl:[202,190],kr:[211,195],fl:[215,263],fr:[231,266]});
+POSES.chestmachine=[{...seated,el:[112,140],er:[177,142],wl:[146,125],wr:[191,127]},{...seated,el:[180,115],er:[189,121],wl:[225,112],wr:[235,119]}];
+POSES.rowmachine=[{...seated,el:[184,120],er:[193,125],wl:[230,117],wr:[239,121]},{...seated,el:[114,140],er:[175,143],wl:[159,136],wr:[197,139]}];
+POSES.pulldown=[{...seated,el:[115,66],er:[181,65],wl:[109,28],wr:[205,28]},{...seated,el:[103,135],er:[197,135],wl:[118,97],wr:[195,97]}];
+POSES.shoulderMachine=[{...seated,el:[106,130],er:[185,130],wl:[107,90],wr:[193,90]},{...seated,el:[123,67],er:[173,67],wl:[125,27],wr:[180,27]}];
+POSES.lateralMachine=[{...seated,el:[113,146],er:[176,146],wl:[115,180],wr:[182,180]},{...seated,el:[92,115],er:[194,115],wl:[63,124],wr:[225,124]}];
+POSES.curlmachine=[{...seated,el:[169,155],er:[186,157],wl:[205,190],wr:[225,190]},{...seated,el:[169,155],er:[186,157],wl:[169,115],wr:[189,117]}];
+POSES.legcurl=[{...seated,fl:[265,219],fr:[278,224]},{...seated,fl:[166,257],fr:[181,264]}];
+POSES.legpress=[pose({head:[88,122],s:[111,151],h:[145,215],kl:[199,181],kr:[208,190],fl:[245,217],fr:[257,225],wl:[127,205],wr:[159,210]}),pose({head:[88,122],s:[111,151],h:[145,215],kl:[212,161],kr:[224,167],fl:[269,117],fr:[281,128],wl:[127,205],wr:[159,210]})];
+POSES.triceps=[pose({el:[153,139],er:[178,139],wl:[174,116],wr:[189,118]}),pose({el:[153,139],er:[178,139],wl:[160,188],wr:[185,190]})];
+POSES.easyrun=[pose({el:[128,125],er:[200,150],wl:[149,104],wr:[217,171],kl:[117,196],fl:[98,226],kr:[194,226],fr:[211,278]}),pose({el:[120,151],er:[191,124],wl:[102,173],wr:[173,102],kl:[133,227],fl:[117,278],kr:[202,194],fr:[220,226]})];
+POSES.legextension=[{...seated},{...seated,fl:[265,185],fr:[278,191]}];
+POSES.calfmachine=[{...seated},{...seated,fl:[215,251],fr:[231,254]}];
 export const MOVEMENT_IDS=Object.keys(POSES);
 const weighted = new Set(['squat','split','hinge','row','floorpress','overhead','curl','lateral','altcurl','stepup','farmer','suitcase','bstance']);
 const pt = p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
@@ -39,6 +52,10 @@ function skeleton(move,t,dark) {
   const p=Object.fromEntries(Object.keys(a).map(k=>[k,[a[k][0]+(b[k][0]-a[k][0])*t,a[k][1]+(b[k][1]-a[k][1])*t]]));
   const skin=dark?'#f3f4d7':'#245242',rear=dark?'#97b494':'#7d9b80',shirt=dark?'#d8fa76':'#436b41',shoe=dark?'#ff966d':'#e58254';
   let html='';
+  if(['chestmachine','rowmachine','pulldown','shoulderMachine','lateralMachine','curlmachine','legcurl','legextension','calfmachine'].includes(move))html+=path([[122,96],[122,194],[169,194],[169,278]],rear,7)+path([[85,278],[192,278]],rear,6);
+  if(move==='legpress')html+=path([[66,132],[128,241],[164,241],[164,278]],rear,8)+path([[239,95],[300,155]],rear,9);
+  if(move==='pulldown'||move==='triceps')html+=path([[281,278],[281,13],[89,13]],rear,6)+path([[159,13],move==='pulldown'?p.wl:p.wr],shoe,3);
+
   if(move==='ringrow') html+=path([[130,5],p.wl],rear,3)+path([[164,5],p.wr],rear,3)+`<circle cx="${p.wl[0]}" cy="${p.wl[1]}" r="10" fill="none" stroke="#ff966d" stroke-width="4"/><circle cx="${p.wr[0]}" cy="${p.wr[1]}" r="10" fill="none" stroke="#ff966d" stroke-width="4"/>`;
   if(move==='stepup') html+=`<path d="M176 278V238H249V278" fill="none" stroke="${rear}" stroke-width="8"/>`;
   if(move==='pulluptuck'||move==='assistpull') html+=path([[83,move==='assistpull'?108:38],[237,move==='assistpull'?108:38]],rear,7);

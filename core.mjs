@@ -1,3 +1,4 @@
+import {validateMachine} from './coach.mjs';
 import { EXERCISES, PROFILE, WEEK, WORKOUTS, LEGACY_PLANS } from './data.mjs';
 export const STORAGE_KEY = 'kinetic.v1';
 export function makeId() { return globalThis.crypto?.randomUUID?.() || `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,12)}`; }
@@ -13,7 +14,7 @@ export function weekDates(date = new Date()) {
   return Array.from({length:7},(_,i)=>{ const d=new Date(start); d.setDate(d.getDate()+i); return dayKey(d); });
 }
 export function defaultState() {
-  return { version:1, createdAt:new Date().toISOString(), programStart:dayKey(), profile:{...PROFILE}, sessions:[], meals:[], weights:[], activities:[], proteinRewards:[], activeSession:null, preferences:{ sound:false, intensity:'build' }, lastSeenLevel:1 };
+  return { version:1, createdAt:new Date().toISOString(), programStart:dayKey(), profile:{...PROFILE}, sessions:[], meals:[], weights:[], activities:[], proteinRewards:[], activeSession:null, machines:{},machineAssignments:{},pulseLogs:[], preferences:{ sound:false, intensity:'build' }, lastSeenLevel:1 };
 }
 export function programWeek(state, date = new Date()) {
   const start=monday(parseDay(state.programStart)); const now=monday(date);
@@ -46,7 +47,7 @@ export function nextWorkoutIndex(date=new Date()) {
   return idx;
 }
 export function totalVolume(session) {
-  return session.sets.reduce((n,s)=>n+(EXERCISES[s.exerciseId]?.weighted&&!EXERCISES[s.exerciseId].timed?s.weight*s.reps*EXERCISES[s.exerciseId].factor:0),0);
+  return session.sets.reduce((n,s)=>n+(EXERCISES[s.exerciseId]?.weighted&&!EXERCISES[s.exerciseId].timed?s.weight*s.reps*EXERCISES[s.exerciseId].factor*(s.unit==='kg'?2.2046226218:1):0),0);
 }
 export function addMeal(state, {grams,name},date=dayKey()) {
   if(!Number.isInteger(grams)||grams<=0||grams>250) throw new Error('Enter whole grams of protein between 1 and 250 g.');
@@ -64,23 +65,32 @@ export function validateBackup(data) {
   for(const m of data.meals) if(!validDate(m.date)||!number(m.grams,1,250)||typeof m.id!=='string'||typeof m.name!=='string') throw new Error('Invalid protein log.');
   for(const w of data.weights) if(!validDate(w.date)||!number(w.value,50,600)) throw new Error('Invalid weight log.');
   const validId=id=>typeof id==='string'&&/^[a-z0-9-]{1,80}$/i.test(id);
-  const checkSession=s=>s&&validDate(s.date)&&validId(s.id)&&['homeA','homeB','park'].includes(s.workoutId)&&Array.isArray(s.sets)&&s.sets.every(v=>Object.hasOwn(EXERCISES,v.exerciseId)&&number(v.reps,1,600)&&Number.isInteger(v.reps)&&number(v.weight,0,500)&&number(v.setNumber,1,10));
+  const checkSession=s=>s&&validDate(s.date)&&validId(s.id)&&Object.hasOwn(WORKOUTS,s.workoutId)&&Array.isArray(s.sets)&&s.sets.every(v=>Object.hasOwn(EXERCISES,v.exerciseId)&&number(v.reps,1,600)&&Number.isInteger(v.reps)&&number(v.weight,0,EXERCISES[v.exerciseId]?.machine?2000:500)&&number(v.setNumber,1,10));
   for(const s of data.sessions) if(!checkSession(s)||!['complete','partial'].includes(s.status)||!number(s.startedAt,0,1e15)||!number(s.endedAt,s.startedAt,1e15)) throw new Error('Invalid training log.');
   if(data.activeSession) {
     const s=data.activeSession;
-    if(!checkSession(s)||!['homeA','homeB','park'].includes(s.workoutId)||!number(s.exerciseIndex,0,6)||!number(s.week,1,1000)||!Array.isArray(s.skipped)||!s.skipped.every(id=>Object.hasOwn(EXERCISES,id))||!Number.isFinite(s.startedAt)||(s.restUntil!==null&&!number(s.restUntil,0,1e15))) throw new Error('Invalid workout in progress.');
+    if(!checkSession(s)||!Object.hasOwn(WORKOUTS,s.workoutId)||!number(s.exerciseIndex,0,20)||!number(s.week,1,1000)||!Array.isArray(s.skipped)||!s.skipped.every(id=>Object.hasOwn(EXERCISES,id))||!Number.isFinite(s.startedAt)||(s.restUntil!==null&&!number(s.restUntil,0,1e15))) throw new Error('Invalid workout in progress.');
   }
   for(const m of data.meals) if(!validId(m.id)) throw new Error('Invalid protein entry ID.');
-  for(const a of data.activities) if(!validDate(a.date)||!validId(a.id)||!['swim','recovery','volleyball'].includes(a.type)||!number(a.minutes,a.type==='recovery'&&a.rest===true?0:1,300)) throw new Error('Invalid activity log.');
+  for(const a of data.activities) if(!validDate(a.date)||!validId(a.id)||!['swim','recovery','volleyball','yoga','cs4','boxing'].includes(a.type)||!number(a.minutes,a.type==='recovery'&&a.rest===true?0:1,300)) throw new Error('Invalid activity log.');
   if(!data.proteinRewards.every(validDate)) throw new Error('Invalid rewards.');
   if(data.activeSession) {
     const s=data.activeSession;
     if(s.exerciseIds!==undefined&&(!Array.isArray(s.exerciseIds)||s.exerciseIds.length<1||s.exerciseIds.length>20||new Set(s.exerciseIds).size!==s.exerciseIds.length||!s.exerciseIds.every(id=>Object.hasOwn(EXERCISES,id))))throw new Error('Invalid workout plan.');
     if(s.targets!==undefined&&(!s.exerciseIds||s.exerciseIds.some(id=>!Number.isInteger(s.targets[id])||!number(s.targets[id],1,5))))throw new Error('Invalid set targets.');
-    s.exerciseIds??=[...LEGACY_PLANS[s.workoutId]];s.intensity=s.intensity==='build'?'build':'foundation';s.targets??=Object.fromEntries(s.exerciseIds.map(id=>[id,targetSets(id,s.week,s.intensity)]));
+    s.exerciseIds??=[...(LEGACY_PLANS[s.workoutId]||WORKOUTS[s.workoutId].exerciseIds)];s.intensity=s.intensity==='build'?'build':'foundation';s.targets??=Object.fromEntries(s.exerciseIds.map(id=>[id,targetSets(id,s.week,s.intensity)]));
     const t=s.workTimer;if(t&&(!s.exerciseIds.includes(t.exerciseId)||!EXERCISES[t.exerciseId]?.timed||!number(t.seconds,1,600)||!Number.isInteger(t.seconds)||!number(t.remainingMs,0,t.seconds*1000)||![1,2].includes(t.side)||t.sides!==(EXERCISES[t.exerciseId].each?2:1)||(t.until!==null&&!number(t.until,0,1e15))||(t.weight!==undefined&&!number(t.weight,0,500))||t.exerciseId!==s.exerciseIds[s.exerciseIndex]||typeof t.done!=='boolean'||typeof t.awaitingSide!=='boolean'))throw new Error('Invalid exercise timer.');
   }
-  return {...defaultState(),...data,profile:{...PROFILE,startingWeight:number(data.profile.startingWeight,50,600)?data.profile.startingWeight:null},preferences:{sound:!!data.preferences?.sound,intensity:data.preferences?.intensity==='foundation'?'foundation':'build'},proteinRewards:[...new Set(data.proteinRewards)]};
+  data.pulseLogs??=[];
+  if(!Array.isArray(data.pulseLogs)||data.pulseLogs.length>100000||!data.pulseLogs.every(p=>validId(p.id)&&validDate(p.date)&&number(p.time,0,1e15)&&Number.isInteger(p.bpm)&&number(p.bpm,30,250)&&['strength','run','class'].includes(p.context)))throw new Error('Invalid manual pulse log.');
+  data.machines??={};data.machineAssignments??={};
+  if(typeof data.machines!=='object'||!data.machines||Array.isArray(data.machines)||Object.keys(data.machines).length>200)throw new Error('Invalid machine profiles.');
+  for(const [key,m] of Object.entries(data.machines))if(!validId(key)||!validateMachine(m)||!EXERCISES[m.exerciseId]?.machine)throw new Error('Invalid machine profile.');
+  if(!data.machineAssignments||typeof data.machineAssignments!=='object'||Array.isArray(data.machineAssignments))throw new Error('Invalid machine assignments.');
+  for(const [id,key] of Object.entries(data.machineAssignments))if(!Object.hasOwn(data.machines,key)||data.machines[key].exerciseId!==id)throw new Error('Invalid assigned machine.');
+  if(data.activeSession?.prescribedLoads)for(const [id,load] of Object.entries(data.activeSession.prescribedLoads))if(!EXERCISES[id]?.machine||!number(load,0,2000))throw new Error('Invalid prescribed load.');
+  if(data.activeSession?.machineKeys)for(const [id,key] of Object.entries(data.activeSession.machineKeys))if(!Object.hasOwn(data.machines,key)||data.machines[key].exerciseId!==id)throw new Error('Invalid session machine.');
+  return {...defaultState(),...data,profile:{...PROFILE,heartAge:Number.isInteger(data.profile.heartAge)&&number(data.profile.heartAge,13,100)?data.profile.heartAge:null,startingWeight:number(data.profile.startingWeight,50,600)?data.profile.startingWeight:null},preferences:{sound:!!data.preferences?.sound,intensity:data.preferences?.intensity==='foundation'?'foundation':'build'},proteinRewards:[...new Set(data.proteinRewards)]};
 }
 export function loadState(storage) {
   try { const raw=storage.getItem(STORAGE_KEY); return raw?validateBackup(JSON.parse(raw)):defaultState(); } catch { return defaultState(); }
@@ -90,7 +100,7 @@ export function createSession(workoutId,week,intensity='build',now=Date.now()) {
   const exerciseIds=[...WORKOUTS[workoutId].exerciseIds];
   return {id:makeId(),workoutId,date:dayKey(new Date(now)),week,intensity,exerciseIds,targets:Object.fromEntries(exerciseIds.map(id=>[id,targetSets(id,week,intensity)])),exerciseIndex:0,sets:[],skipped:[],startedAt:now,restUntil:null,workTimer:null};
 }
-export function sessionWorkout(s) { return {...WORKOUTS[s.workoutId],exerciseIds:s.exerciseIds||LEGACY_PLANS[s.workoutId]}; }
+export function sessionWorkout(s) { return {...WORKOUTS[s.workoutId],exerciseIds:s.exerciseIds||LEGACY_PLANS[s.workoutId]||WORKOUTS[s.workoutId].exerciseIds}; }
 export function sessionTarget(s,id) { return s.targets?.[id]??targetSets(id,s.week,s.intensity||'foundation'); }
 export function createWorkTimer(exerciseId,seconds) {
   if(!EXERCISES[exerciseId]?.timed||!Number.isInteger(seconds)||seconds<1||seconds>600)throw new Error('Choose a whole duration between 1 and 600 seconds.');

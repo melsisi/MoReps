@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as core from '../core.mjs';
 import * as data from '../data.mjs';
 import * as moves from '../moves.mjs';
+import * as coach from '../coach.mjs';
 
 // Exercise the application's event wiring with an in-memory document and storage.
 // Layout and native browser behavior still require a visual browser check.
@@ -15,7 +16,7 @@ async function harness(saved=core.defaultState()) {
     if(!elements.has(id))elements.set(id,{innerHTML:'',value:'',min:'0',max:'600',classList:{add(){},remove(){}},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];},replaceChildren(){this.innerHTML='';}});
     return elements.get(id);
   };
-  const context=vm.createContext({...core,...data,...moves,startMotion(){},
+  const context=vm.createContext({...core,...data,...moves,...coach,startMotion(){},
     createSession:(id,week,intensity)=>core.createSession(id,week,intensity,now),
     toggleWorkTimer:t=>core.toggleWorkTimer(t,now),settleWorkTimer:t=>core.settleWorkTimer(t,now),timerRemaining:t=>core.timerRemaining(t,now),
     Date:class extends Date {static now(){return now;}},
@@ -31,13 +32,14 @@ async function harness(saved=core.defaultState()) {
   return {click,element,state:context.inspectState,persisted:()=>JSON.parse(stored.get(core.STORAGE_KEY)),
     advance(ms){now+=ms;tick();},
     change(id,value){element(id).value=value;listeners.get('change')({target:{id,value}});},
-    log(reps,weight=0){listeners.get('submit')({preventDefault(){},target:{id:'set-form',values:{reps:String(reps),weight:String(weight)}}});}
+    submit(id,values){listeners.get('submit')({preventDefault(){},target:{id,values}});},
+    log(reps,weight=0,effort=null){listeners.get('submit')({preventDefault(){},target:{id:'set-form',values:{reps:String(reps),weight:String(weight),effort}}});}
   };
 }
 
 test('Timed workout flow keeps load through pause/reload, awards no automatic sets, and logs once',async()=>{
   let app=await harness();
-  assert.match(app.element('#app').innerHTML,/26 moves/);
+  assert.match(app.element('#app').innerHTML,/38 moves/);
   app.click('start',{workout:'homeA'});
   for(let i=0;i<5;i++)app.click('skip-exercise');
   app.element('reps').value='30';app.element('load').value='12';app.click('work-toggle');
@@ -69,4 +71,44 @@ test('Unilateral timer blocks logging until side two; swaps persist in the saved
   app.log(1,10);assert.equal(app.state().activeSession.sets.length,0);
   app.click('work-toggle');assert.equal(app.state().activeSession.workTimer.side,2);
   app.advance(1001);app.log(1,10);assert.equal(app.state().activeSession.sets.length,1);
+});
+
+test('Machine onboarding gates logging, persists the exact machine, and requires effort',async()=>{
+  let app=await harness();app.click('start',{workout:'gymA'});
+  assert.match(app.element('#overlay-root').innerHTML,/FIRST TIME HERE/);
+  app.submit('machine-setup',{label:'Leg press A',unit:'kg',min:'20',max:'200',step:'5',notes:'Seat 4'});
+  assert.equal(app.state().activeSession.sets.length,0);
+  app.submit('machine-trial',{reps:'10',effort:'target'});app.click('skip-rest');
+  const key=app.state().machineAssignments.legpress;
+  assert.equal(app.state().machines[key].load,20);assert.equal(app.state().activeSession.sets.length,0);
+  app=await harness(app.persisted());app.click('resume');
+  assert.match(app.element('#overlay-root').innerHTML,/Seat 4/);
+  app.log(10,20);assert.equal(app.state().activeSession.sets.length,0);
+  app.log(10,20,'target');assert.equal(app.state().activeSession.sets[0].unit,'kg');
+  assert.equal(app.state().activeSession.sets[0].machineKey,key);
+});
+test('Undo does not duplicate progression and saving a partial session updates only completed machines',async()=>{
+  const initial=core.defaultState(),m={...coach.configureMachine({label:'Leg press',unit:'lb',min:10,max:200,step:5}),status:'ready',load:100,wins:1,exerciseId:'legpress'};
+  initial.machines={'machine-a':m};initial.machineAssignments={legpress:'machine-a'};
+  const app=await harness(initial);app.click('start',{workout:'gymA'});
+  for(let i=0;i<3;i++){app.log(12,100,'target');if(i<2)app.click('skip-rest');}
+  assert.equal(app.state().machines['machine-a'].load,100);
+  app.click('undo-set');app.log(12,100,'target');app.click('finish-early');
+  assert.equal(app.state().machines['machine-a'].load,105);assert.equal(app.state().sessions.length,1);
+  assert.equal(app.state().sessions[0].status,'partial');
+});
+test('A completed lifting session counts even when its optional run is skipped',async()=>{
+  const s=core.defaultState();s.activeSession=core.createSession('gymA',1);
+  s.activeSession.exerciseIds=['pushup','easyrun'];s.activeSession.targets={pushup:1,easyrun:1};
+  s.activeSession.exerciseIndex=1;s.activeSession.sets=[{exerciseId:'pushup',setNumber:1,reps:10,weight:0,time:Date.now()}];
+  const app=await harness(s);app.click('resume');app.click('skip-exercise');
+  assert.equal(app.state().sessions[0].status,'complete');assert.equal(core.totalXP(app.state()),65);
+});
+
+test('Manual Watch check-in returns to the workout and preserves a labeled reading through backup',async()=>{
+  const app=await harness();app.click('start',{workout:'homeA'});app.click('pulse',{context:'strength'});
+  app.submit('pulse-form',{bpm:'130',context:'strength',age:'38'});
+  assert.equal(app.state().pulseLogs.length,1);assert.match(app.element('#overlay-root').innerHTML,/No target pulse/);
+  const restored=core.validateBackup(app.persisted());assert.equal(restored.profile.heartAge,38);assert.equal(restored.pulseLogs[0].bpm,130);
+  const bad=app.persisted();bad.pulseLogs[0].bpm=900;assert.throws(()=>core.validateBackup(bad));
 });
