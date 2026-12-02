@@ -6,34 +6,36 @@ import * as core from '../core.mjs';
 import * as data from '../data.mjs';
 import * as moves from '../moves.mjs';
 import * as coach from '../coach.mjs';
+import * as repo from '../repo-backup.mjs';
 
 // Exercise the application's event wiring with an in-memory document and storage.
 // Layout and native browser behavior still require a visual browser check.
-async function harness(saved=core.defaultState()) {
+async function harness(saved=core.defaultState(),extra={}) {
   const elements=new Map(),listeners=new Map(),stored=new Map([[core.STORAGE_KEY,JSON.stringify(saved)]]);
   let now=Date.now(),tick;
   const element=id=>{
     if(!elements.has(id))elements.set(id,{innerHTML:'',value:'',min:'0',max:'600',classList:{add(){},remove(){}},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];},replaceChildren(){this.innerHTML='';}});
     return elements.get(id);
   };
-  const context=vm.createContext({...core,...data,...moves,...coach,startMotion(){},
+  const dispatch=(name,event)=>Promise.all((listeners.get(name)||[]).map(fn=>fn(event)));
+  const context=vm.createContext({...core,...data,...moves,...coach,...repo,startMotion(){},
     createSession:(id,week,intensity)=>core.createSession(id,week,intensity,now),
     toggleWorkTimer:t=>core.toggleWorkTimer(t,now),settleWorkTimer:t=>core.settleWorkTimer(t,now),timerRemaining:t=>core.timerRemaining(t,now),
     Date:class extends Date {static now(){return now;}},
-    document:{querySelector:element,getElementById:element,querySelectorAll:()=>[],body:element('body'),addEventListener:(name,fn)=>listeners.set(name,fn)},
+    document:{querySelector:element,getElementById:element,querySelectorAll:()=>[],body:element('body'),addEventListener:(name,fn)=>listeners.set(name,[...(listeners.get(name)||[]),fn])},
     window:{addEventListener(){},scrollTo(){}},navigator:{},location:{hash:'#train'},
     localStorage:{getItem:key=>stored.get(key),setItem:(key,value)=>stored.set(key,value)},
     requestAnimationFrame(){},setInterval(fn){tick=fn;},setTimeout(){},clearTimeout(){},
-    matchMedia:()=>({matches:true}),FormData:class {constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}}
+    ...extra,matchMedia:()=>({matches:true}),FormData:class {constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}}
   });
   const source=(await readFile(new URL('../app.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
   vm.runInContext(source+'\nglobalThis.inspectState=()=>state;',context);
-  const click=(action,extra={})=>listeners.get('click')({target:{closest:()=>({dataset:{action,...extra}})}});
-  return {click,element,state:context.inspectState,persisted:()=>JSON.parse(stored.get(core.STORAGE_KEY)),
+  const click=(action,extra={})=>dispatch('click',{target:{closest:()=>({dataset:{action,...extra}})}});
+  return {click,element,state:context.inspectState,connection:()=>JSON.parse(stored.get(repo.CONNECTION_KEY)||'null'),persisted:()=>JSON.parse(stored.get(core.STORAGE_KEY)),
     advance(ms){now+=ms;tick();},
-    change(id,value){element(id).value=value;listeners.get('change')({target:{id,value}});},
-    submit(id,values){listeners.get('submit')({preventDefault(){},target:{id,values}});},
-    log(reps,weight=0,effort=null){listeners.get('submit')({preventDefault(){},target:{id:'set-form',values:{reps:String(reps),weight:String(weight),effort}}});}
+    change(id,value){element(id).value=value;dispatch('change',{target:{id,value}});},
+    submit(id,values){return dispatch('submit',{preventDefault(){},target:{id,values}});},
+    log(reps,weight=0,effort=null){return dispatch('submit',{preventDefault(){},target:{id:'set-form',values:{reps:String(reps),weight:String(weight),effort}}});}
   };
 }
 
@@ -111,4 +113,25 @@ test('Manual Watch check-in returns to the workout and preserves a labeled readi
   assert.equal(app.state().pulseLogs.length,1);assert.match(app.element('#overlay-root').innerHTML,/No target pulse/);
   const restored=core.validateBackup(app.persisted());assert.equal(restored.profile.heartAge,38);assert.equal(restored.pulseLogs[0].bpm,130);
   const bad=app.persisted();bad.pulseLogs[0].bpm=900;assert.throws(()=>core.validateBackup(bad));
+});
+
+
+test('Connecting never uploads until explicit approval, and credentials stay outside app data',async()=>{
+  let uploads=0,uploaded;
+  const password='a long fake backup password',token='fake-token-do-not-use';
+  const app=await harness(core.defaultState(),{readRepoBackup:async()=>null,writeRepoBackup:async(t,envelope,expected)=>{assert.equal(t,token);assert.equal(expected,null);uploads++;uploaded=envelope;return 'a'.repeat(40);}});
+  await app.click('repo-open');await app.submit('repo-connect',{password,confirm:password,token});
+  assert.equal(uploads,0);assert.match(app.element('#overlay-root').innerHTML,/REVIEW BEFORE UPLOAD/);
+  assert.ok(!JSON.stringify(app.persisted()).includes(token));assert.ok(!JSON.stringify(app.connection()).includes(token));
+  await app.click('repo-enable');assert.equal(uploads,1);
+  const restored=await repo.decryptJSON(uploaded,password);assert.equal(restored.state.version,1);assert.equal(restored.token,undefined);
+  assert.ok(!JSON.stringify(restored).includes(token));assert.ok(!JSON.stringify(restored).includes(password));
+});
+test('Repo restore decrypts and reviews before replacing local records',async()=>{
+  const remote=core.defaultState();core.addMeal(remote,{name:'Test meal',grams:30});
+  const password='a long fake backup password',envelope=await repo.encryptJSON({savedAt:'2026-12-02',state:remote},password);let uploads=0;
+  const app=await harness(core.defaultState(),{readRepoBackup:async()=>({sha:'a'.repeat(40),envelope}),writeRepoBackup:async()=>{uploads++;}});
+  await app.click('repo-open');await app.submit('repo-connect',{password,confirm:password,token:'fake-token'});
+  await app.click('repo-restore');assert.equal(app.state().meals.length,0);assert.match(app.element('#overlay-root').innerHTML,/Restore your progress/);
+  await app.click('confirm-import');assert.equal(app.state().meals[0].grams,30);assert.equal(uploads,0);
 });

@@ -2,6 +2,8 @@ name: Publish MoReps to GitHub Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - backups/moreps.enc.json
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +27,7 @@ jobs:
       - name: Prepare public files
         run: |
           mkdir _site
-          cp index.html styles.css app.mjs core.mjs coach.mjs data.mjs moves.mjs sw.js manifest.webmanifest _site/
+          cp index.html styles.css app.mjs core.mjs coach.mjs repo-backup.mjs data.mjs moves.mjs sw.js manifest.webmanifest _site/
           cp -R assets _site/assets
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
