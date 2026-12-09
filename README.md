@@ -93,3 +93,11 @@ Today and Train include **Your Mo Coach**; Progress adds a weekly coaching revie
 - Activity logs can include actual perceived effort from 1 to 10. Weekly review shows direct logged sets by muscle, comparable same-machine rep totals, reported class effort and the average of available weigh-ins over seven days. It does not infer muscle gained or convert class minutes to strength sets. Reversible protein meal checkmarks invent neither grams nor XP.
 
 Validation covers onboarding and pain gating, exposure-counted return phases, bounded volume changes, machine identity changes, the former calibration dead end, checked pin trials, rep targets, undo/reload, backup compatibility and meal habits.
+
+## Shoulder priority and dark theme (1.5)
+
+- The app uses a dark forest palette with lime actions, high-contrast movement diagrams and readable charts. Layout, timers, logs and backup controls stay familiar.
+- Monday starts with lateral raises. Wednesday starts with shoulder press. Thursday adds a rear-delt fly machine pattern with a one-set introduction, an original animated guide and 12–20 rep targets. Actual club equipment remains unverified; skip unavailable machines and ask staff for a suitable alternative. Omit the optional run before shortening rest to fit an hour.
+- The Coach favors shoulder slots within its existing rolling progression budget. Shoulder slots cap at two sets. Thursday lateral raises appear initially as one set only after the return phase, two clean comparable rear-delt and lateral exposures, suitable recovery and available budget. Their set-count history is separate from Monday; exact-machine load history is shared. First introduction and later increases consume budget. Changing machine removes a newly introduced optional slot for that visit, or reduces an established Thursday slot to one set.
+- Lateral and rear-delt calibration use 12–20 reps; pressing keeps 8–12. Older unfinished workouts retain their saved rep ranges and targets; missing legacy gym plans migrate to the former lineup. Existing logs remain compatible with export/import and encrypted repo backups.
+- Progress splits direct shoulder work into side, rear and overhead-press sets. No wrist-joint enlargement program, milestone or prediction is added.

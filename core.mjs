@@ -20,7 +20,7 @@ export function programWeek(state, date = new Date()) {
   const start=monday(parseDay(state.programStart)); const now=monday(date);
   return Math.max(1, Math.floor((now-start)/604800000)+1);
 }
-export function targetSets(id, week, intensity='foundation') { return intensity==='build' ? (EXERCISES[id].buildSets??EXERCISES[id].sets) : week<=2 ? Math.min(2,EXERCISES[id].sets) : EXERCISES[id].sets; }
+export function targetSets(id, week, intensity='foundation') { if(EXERCISES[id].introSets)return EXERCISES[id].introSets;return intensity==='build' ? (EXERCISES[id].buildSets??EXERCISES[id].sets) : week<=2 ? Math.min(2,EXERCISES[id].sets) : EXERCISES[id].sets; }
 export function proteinOn(state,date=dayKey()) { return state.meals.filter(m=>m.date===date).reduce((n,m)=>n+m.grams,0); }
 export function workoutFull(s) { return s.status==='complete'; }
 export function totalXP(state) {
@@ -72,12 +72,14 @@ export function validateBackup(data) {
   for(const s of [...data.sessions,...(data.activeSession?[data.activeSession]:[])]){
     if(s.coach&&(!validId(s.coach.enrollment)||!['return','build'].includes(s.coach.phase)||!Number.isInteger(s.coach.visit)||!number(s.coach.visit,1,100000)||!validateReadiness(s.coach.readiness)||typeof s.coach.gentle!=='boolean'||['classCaution','recoveryCaution'].some(k=>s.coach[k]!==undefined&&typeof s.coach[k]!=='boolean')||![2,3].includes(s.coach.reserve)))throw new Error('Invalid coached session.');
     if(s.bridgeHolds&&(!Array.isArray(s.bridgeHolds)||!s.bridgeHolds.every(id=>EXERCISES[id]?.machine)))throw new Error('Invalid machine trial choice.');
+    if(s.coach?.introduced&&(!Array.isArray(s.coach.introduced)||s.coach.introduced.length>1||s.coach.introduced.some(id=>id!=='lateralMachine')))throw new Error('Invalid introduced shoulder slot.');
     if(s.coach?.raised&&(!Array.isArray(s.coach.raised)||s.coach.raised.length>2||!s.coach.raised.every(id=>Object.hasOwn(EXERCISES,id))))throw new Error('Invalid coached set increase.');
     if(s.coach&&(!s.targets||!s.exerciseIds||s.exerciseIds.some(id=>!Object.hasOwn(EXERCISES,id)||!Number.isInteger(s.targets[id])||!number(s.targets[id],1,5))))throw new Error('Invalid coached set targets.');
     if(s.sets.some(v=>v.effort!==undefined&&!['easy','target','limit'].includes(v.effort)||v.machineKey!==undefined&&!validId(v.machineKey)||v.prescribedBefore!==undefined&&!number(v.prescribedBefore,0,2000)))throw new Error('Invalid set feedback.');
   }
   const checkSession=s=>s&&validDate(s.date)&&validId(s.id)&&Object.hasOwn(WORKOUTS,s.workoutId)&&Array.isArray(s.sets)&&s.sets.every(v=>Object.hasOwn(EXERCISES,v.exerciseId)&&number(v.reps,1,600)&&Number.isInteger(v.reps)&&number(v.weight,0,EXERCISES[v.exerciseId]?.machine?2000:500)&&number(v.setNumber,1,10));
   for(const s of data.sessions) if(!checkSession(s)||!['complete','partial'].includes(s.status)||!number(s.startedAt,0,1e15)||!number(s.endedAt,s.startedAt,1e15)) throw new Error('Invalid training log.');
+  for(const s of data.sessions)s.exerciseIds??=[...(LEGACY_PLANS[s.workoutId]||WORKOUTS[s.workoutId].exerciseIds)];
   if(data.activeSession) {
     const s=data.activeSession;
     if(!checkSession(s)||!Object.hasOwn(WORKOUTS,s.workoutId)||!number(s.exerciseIndex,0,20)||!number(s.week,1,1000)||!Array.isArray(s.skipped)||!s.skipped.every(id=>Object.hasOwn(EXERCISES,id))||!Number.isFinite(s.startedAt)||(s.restUntil!==null&&!number(s.restUntil,0,1e15))) throw new Error('Invalid workout in progress.');
@@ -90,6 +92,8 @@ export function validateBackup(data) {
     if(s.exerciseIds!==undefined&&(!Array.isArray(s.exerciseIds)||s.exerciseIds.length<1||s.exerciseIds.length>20||new Set(s.exerciseIds).size!==s.exerciseIds.length||!s.exerciseIds.every(id=>Object.hasOwn(EXERCISES,id))))throw new Error('Invalid workout plan.');
     if(s.targets!==undefined&&(!s.exerciseIds||s.exerciseIds.some(id=>!Number.isInteger(s.targets[id])||!number(s.targets[id],1,5))))throw new Error('Invalid set targets.');
     s.exerciseIds??=[...(LEGACY_PLANS[s.workoutId]||WORKOUTS[s.workoutId].exerciseIds)];s.intensity=s.intensity==='build'?'build':'foundation';s.targets??=Object.fromEntries(s.exerciseIds.map(id=>[id,targetSets(id,s.week,s.intensity)]));
+    if(s.repRanges&&Object.entries(s.repRanges).some(([id,r])=>!Object.hasOwn(EXERCISES,id)||!r||!Number.isInteger(r.min)||!Number.isInteger(r.max)||!number(r.min,1,600)||!number(r.max,r.min,600)))throw new Error('Invalid saved rep range.');
+    s.repRanges??=Object.fromEntries(s.exerciseIds.map(id=>[id,id==='lateralMachine'?{min:8,max:12}:{min:EXERCISES[id].min,max:EXERCISES[id].max}]));
     const t=s.workTimer;if(t&&(!s.exerciseIds.includes(t.exerciseId)||!EXERCISES[t.exerciseId]?.timed||!number(t.seconds,1,600)||!Number.isInteger(t.seconds)||!number(t.remainingMs,0,t.seconds*1000)||![1,2].includes(t.side)||t.sides!==(EXERCISES[t.exerciseId].each?2:1)||(t.until!==null&&!number(t.until,0,1e15))||(t.weight!==undefined&&!number(t.weight,0,500))||t.exerciseId!==s.exerciseIds[s.exerciseIndex]||typeof t.done!=='boolean'||typeof t.awaitingSide!=='boolean'))throw new Error('Invalid exercise timer.');
   }
   data.pulseLogs??=[];
@@ -109,8 +113,9 @@ export function loadState(storage) {
 
 export function createSession(workoutId,week,intensity='build',now=Date.now()) {
   const exerciseIds=[...WORKOUTS[workoutId].exerciseIds];
-  return {id:makeId(),workoutId,date:dayKey(new Date(now)),week,intensity,exerciseIds,targets:Object.fromEntries(exerciseIds.map(id=>[id,targetSets(id,week,intensity)])),exerciseIndex:0,sets:[],skipped:[],startedAt:now,restUntil:null,workTimer:null};
+  return {id:makeId(),workoutId,date:dayKey(new Date(now)),week,intensity,exerciseIds,repRanges:Object.fromEntries(exerciseIds.map(id=>[id,{min:EXERCISES[id].min,max:EXERCISES[id].max}])),targets:Object.fromEntries(exerciseIds.map(id=>[id,targetSets(id,week,intensity)])),exerciseIndex:0,sets:[],skipped:[],startedAt:now,restUntil:null,workTimer:null};
 }
+export function sessionExercise(s,id){return {...EXERCISES[id],...s.repRanges?.[id]};}
 export function sessionWorkout(s) { return {...WORKOUTS[s.workoutId],exerciseIds:s.exerciseIds||LEGACY_PLANS[s.workoutId]||WORKOUTS[s.workoutId].exerciseIds}; }
 export function sessionTarget(s,id) { return s.targets?.[id]??targetSets(id,s.week,s.intensity||'foundation'); }
 export function createWorkTimer(exerciseId,seconds) {

@@ -41,7 +41,7 @@ async function harness(saved=core.defaultState(),extra={}) {
 
 test('Timed workout flow keeps load through pause/reload, awards no automatic sets, and logs once',async()=>{
   let app=await harness();
-  assert.match(app.element('#app').innerHTML,/38 moves/);
+  assert.match(app.element('#app').innerHTML,/39 moves/);
   app.click('start',{workout:'homeA'});
   for(let i=0;i<5;i++)app.click('skip-exercise');
   app.element('reps').value='30';app.element('load').value='12';app.click('work-toggle');
@@ -76,7 +76,7 @@ test('Unilateral timer blocks logging until side two; swaps persist in the saved
 });
 
 test('Machine onboarding gates logging, persists the exact machine, and requires effort',async()=>{
-  const initial=core.defaultState();initial.coaching={version:1,enabled:false,enrollment:'legacy-test',enrolledAt:Date.now(),goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'};let app=await harness(initial);app.click('start',{workout:'gymA'});
+  const initial=core.defaultState();initial.coaching={version:1,enabled:false,enrollment:'legacy-test',enrolledAt:Date.now(),goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'};let app=await harness(initial);app.click('start',{workout:'gymA'});app.click('skip-exercise');
   assert.match(app.element('#overlay-root').innerHTML,/FIRST TIME HERE/);
   app.submit('machine-setup',{label:'Leg press A',unit:'kg',min:'20',max:'200',step:'5',notes:'Seat 4'});
   assert.equal(app.state().activeSession.sets.length,0);
@@ -92,7 +92,7 @@ test('Machine onboarding gates logging, persists the exact machine, and requires
 test('Undo does not duplicate progression and saving a partial session updates only completed machines',async()=>{
   const initial=core.defaultState(),m={...coach.configureMachine({label:'Leg press',unit:'lb',min:10,max:200,step:5}),status:'ready',load:100,wins:1,exerciseId:'legpress'};
   initial.machines={'machine-a':m};initial.machineAssignments={legpress:'machine-a'};initial.coaching={version:1,enabled:false,enrollment:'legacy-test',enrolledAt:Date.now(),goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'};
-  const app=await harness(initial);app.click('start',{workout:'gymA'});
+  const app=await harness(initial);app.click('start',{workout:'gymA'});app.click('skip-exercise');
   for(let i=0;i<3;i++){app.log(12,100,'target');if(i<2)app.click('skip-rest');}
   assert.equal(app.state().machines['machine-a'].load,100);
   app.click('undo-set');app.log(12,100,'target');app.click('finish-early');
@@ -147,14 +147,14 @@ test('Coach onboarding requires actual answers, gates pain, and freezes a return
 test('Coached player prescribes reps, undo restores prescribed load, and pain holds survive reload',async()=>{
   const initial=core.defaultState();initial.coaching={version:1,enabled:true,enrollment:'coach-test',enrolledAt:Date.now()-10000,goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'};
   initial.machines={'press-a':{...coach.configureMachine({label:'Leg press A',unit:'lb',min:10,max:200,step:5}),status:'ready',load:40,exerciseId:'legpress'}};initial.machineAssignments={legpress:'press-a'};
-  let app=await harness(initial);await app.click('start',{workout:'gymA'});await app.submit('coach-ready',{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'});
+  let app=await harness(initial);await app.click('start',{workout:'gymA'});await app.submit('coach-ready',{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'});await app.click('skip-exercise');
   assert.match(app.element('#overlay-root').innerHTML,/40 lb × 8 clean reps/);assert.match(app.element('#overlay-root').innerHTML,/About 3 reps left/);
   await app.log(8,40,'limit');assert.equal(app.state().activeSession.prescribedLoads.legpress,35);await app.click('undo-set');assert.equal(app.state().activeSession.prescribedLoads.legpress,40);assert.equal(app.state().activeSession.sets.length,0);
   await app.click('machine-pain');assert.equal(app.state().coachPain.length,1);assert.equal(app.state().machines['press-a'].painHold,true);
   app=await harness(app.persisted());assert.equal(app.state().coachPain[0].resolved,false);assert.equal(app.state().machines['press-a'].painHold,true);
 });
 test('A larger-pin review requires explicit approval and allows staying at the old load',async()=>{
-  const s=core.defaultState();s.activeSession=core.createSession('gymA',1);s.machines={'press-a':{...coach.configureMachine({label:'Leg press A',unit:'lb',min:10,max:200,step:5}),status:'ready',load:20,pendingLoad:25,exerciseId:'legpress'}};s.machineAssignments={legpress:'press-a'};
+  const s=core.defaultState();s.activeSession=core.createSession('gymA',1);s.activeSession.exerciseIds=[...data.LEGACY_PLANS.gymA];s.machines={'press-a':{...coach.configureMachine({label:'Leg press A',unit:'lb',min:10,max:200,step:5}),status:'ready',load:20,pendingLoad:25,exerciseId:'legpress'}};s.machineAssignments={legpress:'press-a'};
   const app=await harness(s);await app.click('resume');assert.match(app.element('#overlay-root').innerHTML,/20 → 25 lb/);
   await app.submit('machine-bridge',{approved:''});assert.equal(app.state().machines['press-a'].load,20);
   await app.click('machine-hold-load');assert.match(app.element('#overlay-root').innerHTML,/20 lb × 8 clean reps/);assert.equal(app.state().activeSession.bridgeHolds[0],'legpress');
@@ -164,8 +164,18 @@ test('Protein meal checks are reversible habits and do not invent grams or XP',a
   await app.click('protein-check',{slot:'breakfast'});assert.equal(app.state().proteinChecks.length,0);
 });
 test('Switching a coached machine drops an earned extra set before using a new load',async()=>{
-  const s=core.defaultState();s.activeSession=core.createSession('gymA',1);s.activeSession.coach={enrollment:'test-coach',phase:'build',visit:7,readiness:{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'},gentle:false,reserve:2,raised:['legpress']};s.activeSession.targets.legpress=3;
+  const s=core.defaultState();s.activeSession=core.createSession('gymA',1);s.activeSession.exerciseIds=[...data.LEGACY_PLANS.gymA];s.activeSession.coach={enrollment:'test-coach',phase:'build',visit:7,readiness:{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'},gentle:false,reserve:2,raised:['legpress']};s.activeSession.targets.legpress=3;
   const m={...coach.configureMachine({label:'Leg press',unit:'lb',min:10,max:200,step:5}),status:'ready',load:100,exerciseId:'legpress'};s.machines={'press-a':m,'press-b':{...m,label:'Other leg press',load:20}};s.machineAssignments={legpress:'press-a'};s.activeSession.machineKeys={legpress:'press-a'};
   const app=await harness(s);await app.click('resume');await app.click('machine-change');await app.click('machine-use',{key:'press-b'});
   assert.equal(app.state().activeSession.targets.legpress,2);assert.equal(app.state().activeSession.coach.raised.length,0);assert.equal(app.state().activeSession.prescribedLoads.legpress,20);
+});
+test('Changing machine removes a newly introduced Thursday slot and caps an established one at one set',async()=>{
+  for(const introduced of [true,false]){
+    const s=core.defaultState(),v=core.createSession('gymC',1);s.activeSession=v;v.exerciseIds=['lateralMachine','easyrun'];v.targets={lateralMachine:introduced?1:2,easyrun:1};v.repRanges.lateralMachine={min:12,max:20};
+    v.coach={enrollment:'test-coach',phase:'build',visit:7,readiness:{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'},gentle:false,reserve:2,raised:['lateralMachine'],introduced:introduced?['lateralMachine']:[]};
+    const m={...coach.configureMachine({label:'Lateral',unit:'lb',min:5,max:100,step:5}),status:'ready',load:20,exerciseId:'lateralMachine'};s.machines={'raise-a':m,'raise-b':{...m,label:'Other lateral'}};s.machineAssignments={lateralMachine:'raise-a'};v.machineKeys={lateralMachine:'raise-a'};
+    const app=await harness(s);await app.click('resume');await app.click('machine-change');await app.click('machine-use',{key:'raise-b'});
+    assert.equal(app.state().activeSession.coach.raised.length,0);
+    if(introduced){assert.ok(!app.state().activeSession.exerciseIds.includes('lateralMachine'));assert.equal(app.state().activeSession.skipped.length,0);}else assert.equal(app.state().activeSession.targets.lateralMachine,1);
+  }
 });

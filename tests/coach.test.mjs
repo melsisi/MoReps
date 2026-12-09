@@ -119,3 +119,27 @@ test('Pulse guidance separates aerobic estimates from lifting and rejects invali
   assert.match(pulseGuidance('run',110,38),/not a guarantee/);
   assert.throws(()=>pulseGuidance('run',NaN,38));
 });
+
+test('Shoulder raises calibrate to their own rep range; a new rear-delt block starts at one set',()=>{
+  const m=setup();assert.equal(trialMachine(m,{reps:8,effort:'target'},Date.now(),{min:12,max:20}).machine.status,'blocked');
+  assert.equal(trialMachine(m,{reps:12,effort:'target'},Date.now(),{min:12,max:20}).machine.status,'ready');
+  const state=enroll(),s=coachSession(state,createSession('gymC',1),ready);assert.equal(s.targets.rearDeltMachine,1);assert.ok(!s.exerciseIds.includes('lateralMachine'));
+  assert.equal(createSession('gymA',1).exerciseIds[0],'lateralMachine');assert.equal(createSession('gymB',1).exerciseIds[0],'shoulderMachine');
+});
+test('Thursday lateral work earns a separate one-set slot, shares the budget, and respects recovery',()=>{
+  const state=enroll();for(let i=1;i<=6;i++)exposure(state,`2026-11-${String(i).padStart(2,'0')}`);
+  for(const id of ['rearDeltMachine','lateralMachine']){state.machines[id+'-machine']={...setup(),load:20,status:'ready',exerciseId:id};state.machineAssignments[id]=id+'-machine';}
+  for(const [date,workout,id] of [['2026-11-07','gymA','lateralMachine'],['2026-11-08','gymC','rearDeltMachine'],['2026-11-09','gymA','lateralMachine'],['2026-11-10','gymC','rearDeltMachine']]){
+    const v=exposure(state,date,{ids:[id,'legpress'],load:20});v.workoutId=workout;v.coach.raised=[];v.targets[id]=id==='rearDeltMachine'?1:2;v.sets=v.sets.filter(set=>set.exerciseId!==id||set.setNumber<=v.targets[id]);
+  }
+  const now=new Date('2026-11-12T12:00:00').getTime(),s=coachSession(state,createSession('gymC',1,'build',now),ready);
+  assert.equal(s.targets.lateralMachine,1);assert.equal(s.targets.rearDeltMachine,2);assert.equal(s.coach.raised.length,2);state.activeSession=s;assert.equal(validateBackup(JSON.parse(JSON.stringify(state))).activeSession.repRanges.lateralMachine.min,12);
+  const easy=coachSession(state,createSession('gymC',1,'build',now),{...ready,recovery:'tired'});assert.ok(!easy.exerciseIds.includes('lateralMachine'));assert.equal(easy.targets.rearDeltMachine,1);
+  state.coachPain=[{exerciseId:'lateralMachine',resolved:false}];assert.ok(!coachSession(state,createSession('gymC',1,'build',now),ready).exerciseIds.includes('lateralMachine'));
+});
+test('Legacy gym workouts without saved plans retain the former lineup and rep ranges',()=>{
+  const s=defaultState();s.activeSession=createSession('gymC',1);delete s.activeSession.exerciseIds;delete s.activeSession.targets;delete s.activeSession.repRanges;
+  const restored=validateBackup(s);assert.ok(!restored.activeSession.exerciseIds.includes('rearDeltMachine'));
+  const a=defaultState();a.activeSession=createSession('gymA',1);delete a.activeSession.repRanges;assert.equal(validateBackup(a).activeSession.repRanges.lateralMachine.min,8);
+  assert.equal(createSession('gymA',1).repRanges.lateralMachine.min,12);
+});

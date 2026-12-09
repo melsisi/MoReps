@@ -43,6 +43,7 @@ POSES.triceps=[pose({el:[153,139],er:[178,139],wl:[174,116],wr:[189,118]}),pose(
 POSES.easyrun=[pose({el:[128,125],er:[200,150],wl:[149,104],wr:[217,171],kl:[117,196],fl:[98,226],kr:[194,226],fr:[211,278]}),pose({el:[120,151],er:[191,124],wl:[102,173],wr:[173,102],kl:[133,227],fl:[117,278],kr:[202,194],fr:[220,226]})];
 POSES.legextension=[{...seated},{...seated,fl:[265,185],fr:[278,191]}];
 POSES.calfmachine=[{...seated},{...seated,fl:[215,251],fr:[231,254]}];
+POSES.rearDeltMachine=[{...seated,el:[182,123],er:[196,127],wl:[224,120],wr:[237,126]},{...seated,el:[93,116],er:[202,116],wl:[51,131],wr:[249,131]}];
 export const MOVEMENT_IDS=Object.keys(POSES);
 const weighted = new Set(['squat','split','hinge','row','floorpress','overhead','curl','lateral','altcurl','stepup','farmer','suitcase','bstance']);
 const pt = p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
@@ -52,7 +53,7 @@ function skeleton(move,t,dark) {
   const p=Object.fromEntries(Object.keys(a).map(k=>[k,[a[k][0]+(b[k][0]-a[k][0])*t,a[k][1]+(b[k][1]-a[k][1])*t]]));
   const skin=dark?'#f3f4d7':'#245242',rear=dark?'#97b494':'#7d9b80',shirt=dark?'#d8fa76':'#436b41',shoe=dark?'#ff966d':'#e58254';
   let html='';
-  if(['chestmachine','rowmachine','pulldown','shoulderMachine','lateralMachine','curlmachine','legcurl','legextension','calfmachine'].includes(move))html+=path([[122,96],[122,194],[169,194],[169,278]],rear,7)+path([[85,278],[192,278]],rear,6);
+  if(['chestmachine','rowmachine','pulldown','shoulderMachine','lateralMachine','curlmachine','legcurl','legextension','calfmachine','rearDeltMachine'].includes(move))html+=path([[122,96],[122,194],[169,194],[169,278]],rear,7)+path([[85,278],[192,278]],rear,6);
   if(move==='legpress')html+=path([[66,132],[128,241],[164,241],[164,278]],rear,8)+path([[239,95],[300,155]],rear,9);
   if(move==='pulldown'||move==='triceps')html+=path([[281,278],[281,13],[89,13]],rear,6)+path([[159,13],move==='pulldown'?p.wl:p.wr],shoe,3);
 
