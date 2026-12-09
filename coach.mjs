@@ -15,16 +15,16 @@ export function configureMachine({label,unit,min,max,step,notes=''}){
   if(!validateMachine(m))throw new Error('Check the machine name, units, minimum, maximum and pin increment.');
   return m;
 }
-export function trialMachine(m,{reps,effort,pain=false},now=Date.now()){
+export function trialMachine(m,{reps,effort,pain=false},now=Date.now(),{min=8,max=12}={}){
   if(!validateMachine(m)||m.status!=='trial'||!Number.isInteger(reps)||!finite(reps,1,30)||!['easy','target','limit'].includes(effort))throw new Error('Enter 1–30 controlled reps and choose how it felt.');
   if(pain)return {machine:{...m},message:'Stop this movement. Ask club staff to check your setup before trying again.',stop:true};
   const today=coachDate(now),trials=m.trialDate===today?(m.trialsToday??0):0;
   if(trials>=3||m.attempts>=3)throw new Error('Three trials are enough today. Continue on your next visit.');
   const next={...m,attempts:m.attempts+1,trialDate:today,trialsToday:trials+1,updatedAt:now};
-  if(effort==='limit'||reps<8){next.load=m.trialBase??machineLoad(m,-1);next.status=m.load===m.min?'blocked':'ready';next.provisional=false;delete next.pendingLoad;delete next.trialBase;delete next.checkedTrial;return {machine:next,message:`Use ${next.load} ${m.unit} after resting. Keep about 3 good reps left while learning. If the minimum is too heavy, choose another machine with staff help.`,stop:true};}
-  if(effort==='target'&&reps>=8||m.checkedTrial){next.status='ready';next.provisional=false;delete next.pendingLoad;delete next.trialBase;delete next.checkedTrial;return {machine:next,message:`Starting point saved: ${next.load} ${m.unit}. Rest before your working sets.`,stop:false};}
+  if(effort==='limit'||reps<min){next.load=m.trialBase??machineLoad(m,-1);next.status=m.load===m.min?'blocked':'ready';next.provisional=false;delete next.pendingLoad;delete next.trialBase;delete next.checkedTrial;return {machine:next,message:`Use ${next.load} ${m.unit} after resting. Keep about 3 good reps left while learning. If the minimum is too heavy, choose another machine with staff help.`,stop:true};}
+  if(effort==='target'&&reps>=min||m.checkedTrial){next.status='ready';next.provisional=false;delete next.pendingLoad;delete next.trialBase;delete next.checkedTrial;return {machine:next,message:`Starting point saved: ${next.load} ${m.unit}. Rest before your working sets.`,stop:false};}
   if(m.attempts>=2||trials>=2||machineLoad(m,1)===m.load){next.status='ready';next.provisional=machineLoad(m,1)!==m.load;delete next.trialBase;return {machine:next,message:next.provisional?'Provisional load saved. Use it today; continue finding your starting point on your next visit.':'You reached the stack limit. Ask staff about a suitable alternative if this is still too easy.',stop:false};}
-  next.load=machineLoad(m,1);return {machine:next,message:`Rest 2 minutes, then try ${next.load} ${m.unit} for 8–12 controlled reps.`,stop:false};
+  next.load=machineLoad(m,1);return {machine:next,message:`Rest 2 minutes, then try ${next.load} ${m.unit} for ${min}–${max} controlled reps.`,stop:false};
 }
 export function recommendMachine(m,sets,{min=8,max=12}={}){
   if(!validateMachine(m)||m.status!=='ready'||!sets.length)return {machine:m,reason:'Complete a session at your saved load first.'};
@@ -63,14 +63,27 @@ export function coachSession(state,s,readiness){
   const weekStart=new Date(s.startedAt);weekStart.setDate(weekStart.getDate()-6);
   const recoveryCaution=state.sessions.filter(v=>v.coach?.enrollment===state.coaching.enrollment&&v.date>=coachDate(weekStart)&&v.date<=s.date&&v.coach.gentle).length>=2;
   let budget=Math.max(0,2-visits.filter(v=>v.date>=coachDate(since)).reduce((n,v)=>n+(v.coach.raised?.length||0),0));
-  s.coach={enrollment:state.coaching.enrollment,phase:phase.returning?'return':'build',visit:phase.visits+1,readiness:{...readiness},gentle,reserve:phase.returning||gentle?3:2,raised:[],classCaution,recoveryCaution};
-  for(const id of s.exerciseIds){if(EXERCISES[id].run)continue;
-    const exposures=visits.filter(v=>v.sets.some(set=>set.exerciseId===id)),last=exposures.at(-1),key=state.machineAssignments[id],m=state.machines[key];
-    const maxSets=Math.min(3,EXERCISES[id].buildSets??EXERCISES[id].sets),established=Math.max(2,...exposures.map(v=>v.targets?.[id]??2));
+  s.coach={enrollment:state.coaching.enrollment,phase:phase.returning?'return':'build',visit:phase.visits+1,readiness:{...readiness},gentle,reserve:phase.returning||gentle?3:2,raised:[],introduced:[],classCaution,recoveryCaution};
+  const allowed=!phase.returning&&!gentle&&!classCaution&&!recoveryCaution&&state.preferences.intensity!=='foundation';
+  const clean=(id,slot=null)=>{
+    const key=state.machineAssignments[id],m=state.machines[key];
+    const history=visits.filter(v=>(!slot||v.workoutId===slot)&&v.sets.some(set=>set.exerciseId===id));
+    return !!m&&!m.provisional&&!m.pendingLoad&&!m.painHold&&!(state.coachPain||[]).some(p=>!p.resolved&&p.exerciseId===id)&&history.length>=2&&history.slice(-2).every(v=>v.sets.filter(set=>set.exerciseId===id).every(set=>set.machineKey===key&&set.weight===m.load&&set.unit===m.unit&&['easy','target'].includes(set.effort)));
+  };
+  // The Thursday slot has its own volume history; machine/load history can still be shared.
+  const thursday=visits.filter(v=>v.workoutId==='gymC'&&v.exerciseIds?.includes('lateralMachine'));
+  if(s.workoutId==='gymC'&&!s.exerciseIds.includes('lateralMachine')&&(thursday.length||allowed&&budget>0&&clean('rearDeltMachine','gymC')&&clean('lateralMachine'))){
+    s.exerciseIds.splice(s.exerciseIds.indexOf('easyrun')<0?s.exerciseIds.length:s.exerciseIds.indexOf('easyrun'),0,'lateralMachine');
+    s.repRanges??={};s.repRanges.lateralMachine={min:12,max:20};if(!thursday.length){budget--;s.coach.raised.push('lateralMachine');s.coach.introduced.push('lateralMachine');}
+  }
+  const priority=[...s.exerciseIds].sort((a,b)=>Number(!!EXERCISES[b].shoulderPriority)-Number(!!EXERCISES[a].shoulderPriority));
+  for(const id of priority){if(EXERCISES[id].run)continue;
+    const e=EXERCISES[id],intro=s.workoutId==='gymC'&&id==='lateralMachine'?1:e.introSets??2;
+    const exposures=visits.filter(v=>v.workoutId===s.workoutId&&v.sets.some(set=>set.exerciseId===id));
+    const maxSets=Math.min(e.coachMaxSets??3,e.buildSets??e.sets),established=Math.max(intro,...exposures.map(v=>v.targets?.[id]??intro));
     let target=Math.min(maxSets,established);
-    const comparable=m&&exposures.length>=2&&exposures.slice(-2).every(exposure=>exposure.sets.filter(v=>v.exerciseId===id).every(v=>v.machineKey===key&&v.weight===m.load&&v.unit===m.unit&&['easy','target'].includes(v.effort)));
-    if(!phase.returning&&!gentle&&!classCaution&&!recoveryCaution&&state.preferences.intensity!=='foundation'&&budget>0&&target<maxSets&&comparable&&!m.provisional&&!m.pendingLoad&&!m.painHold){target++;budget--;s.coach.raised.push(id);}
-    s.targets[id]=phase.returning||gentle||state.preferences.intensity==='foundation'?Math.min(2,EXERCISES[id].sets):target;
+    if(allowed&&budget>0&&target<maxSets&&clean(id,s.workoutId)&&!s.coach.raised.includes(id)){target++;budget--;s.coach.raised.push(id);}
+    s.targets[id]=phase.returning||gentle||state.preferences.intensity==='foundation'?Math.min(intro,e.sets):target;
   }
   return s;
 }
@@ -85,7 +98,7 @@ export function bridgeMachine(m,now=Date.now()){
   const next={...m,status:'trial',attempts:0,trialBase:m.load,load:m.pendingLoad,checkedTrial:true};delete next.pendingLoad;return next;
 }
 export function nextSetTarget(state,s,id){
-  const e=EXERCISES[id],key=s.machineKeys?.[id]||state.machineAssignments[id],m=state.machines[key],load=s.prescribedLoads?.[id]??m?.load;
+  const e={...EXERCISES[id],...s.repRanges?.[id]},key=s.machineKeys?.[id]||state.machineAssignments[id],m=state.machines[key],load=s.prescribedLoads?.[id]??m?.load;
   const own=s.sets.filter(v=>v.exerciseId===id&&(!e.machine||v.machineKey===key)),previous=own.at(-1);
   const history=state.sessions.filter(v=>!s.coach||v.coach?.enrollment===s.coach.enrollment).flatMap(v=>v.sets).filter(v=>v.exerciseId===id&&(!e.machine||v.machineKey===key&&v.unit===m?.unit&&v.weight===load));
   const last=previous||history.at(-1),sameLoad=!e.machine||last?.weight===load;
@@ -95,7 +108,7 @@ export function nextSetTarget(state,s,id){
   if(m?.painHold||(state.coachPain||[]).some(p=>!p.resolved&&p.exerciseId===id)){return {reps:e.min,load,pause:true,reason:'This movement has a pain hold. Review it before lifting again.'};}
   return {reps,load,reason,reserve:s.coach?.reserve??(s.intensity==='build'?2:3)};
 }
-export const MUSCLE_GROUPS={chest:['chestmachine','floorpress','pushup'],back:['rowmachine','pulldown','row','ringrow','pulluptuck','assistpull'],quads:['legpress','legextension','squat','split','lunge','stepup','rotationlunge'],hamstrings:['legcurl','rdl','bstance','walkout'],shoulders:['lateralMachine','shoulderMachine','overhead','lateral'],arms:['curlmachine','triceps','curl','altcurl'],calves:['calfmachine','calf'],core:['sideplank','deadbug','bear','suitcase','farmer']};
+export const MUSCLE_GROUPS={chest:['chestmachine','floorpress','pushup'],back:['rowmachine','pulldown','row','ringrow','pulluptuck','assistpull'],quads:['legpress','legextension','squat','split','lunge','stepup','rotationlunge'],hamstrings:['legcurl','rdl','bstance','walkout'],shoulders:['lateralMachine','rearDeltMachine','shoulderMachine','overhead','lateral'],arms:['curlmachine','triceps','curl','altcurl'],calves:['calfmachine','calf'],core:['sideplank','deadbug','bear','suitcase','farmer']};
 export function coachReview(state,now=Date.now()){
   const start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-6);const cutoff=coachDate(start);
   const sessions=state.sessions.filter(s=>s.date>=cutoff&&s.date<=coachDate(now)),sets=sessions.flatMap(s=>s.sets).filter(v=>!v.warmup);
@@ -107,7 +120,8 @@ export function coachReview(state,now=Date.now()){
   const weights=state.weights.filter(w=>w.date>=cutoff&&w.date<=coachDate(now));
   const activities=state.activities.filter(a=>a.date>=cutoff&&a.date<=coachDate(now)&&a.type!=='recovery');
   const message=state.coaching?.lastCheck?.readiness.pain==='yes'?'Your last check-in reported pain or unusual symptoms. Review the cause before returning to training.':pain.length?'A movement is on hold. Address that before chasing a new target.':tired>=2?'Several check-ins called for an easier day. Hold extra work and review class effort, food and recovery.':!recent.length?'Your first coached workouts will build the evidence. Missing logs are not missed effort.':coachPhase(state).returning?'Build your return visits with controlled reps. More work comes after repeatable sessions.':'Keep progressing clean reps on the same machines. No automatic extra sets beyond your saved plan.';
-  return {muscles,comparable,message,activities,completed:sessions.filter(s=>s.status==='complete').length,average:weights.length?Math.round(weights.reduce((n,w)=>n+w.value,0)/weights.length*10)/10:null,weightDays:weights.length};
+  const shoulderParts=[['Side shoulders',['lateralMachine','lateral']],['Rear shoulders',['rearDeltMachine']],['Overhead press',['shoulderMachine','overhead']]].map(([name,ids])=>({name,sets:sets.filter(v=>ids.includes(v.exerciseId)).length}));
+  return {shoulderParts,muscles,comparable,message,activities,completed:sessions.filter(s=>s.status==='complete').length,average:weights.length?Math.round(weights.reduce((n,w)=>n+w.value,0)/weights.length*10)/10:null,weightDays:weights.length};
 }
 
 export function classTimeFits(start,duration){const parts=/^(\d{2}):(\d{2})$/.exec(start);if(!parts)return false;const h=Number(parts[1]),m=Number(parts[2]);if(h>23||m>59||!finite(duration,1,180))return false;const t=h*60+m;return (t===600||t>=675)&&t>=600&&t+duration<=785;}
