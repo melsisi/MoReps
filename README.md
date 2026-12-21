@@ -101,3 +101,10 @@ Validation covers onboarding and pain gating, exposure-counted return phases, bo
 - The Coach favors shoulder slots within its existing rolling progression budget. Shoulder slots cap at two sets. Thursday lateral raises appear initially as one set only after the return phase, two clean comparable rear-delt and lateral exposures, suitable recovery and available budget. Their set-count history is separate from Monday; exact-machine load history is shared. First introduction and later increases consume budget. Changing machine removes a newly introduced optional slot for that visit, or reduces an established Thursday slot to one set.
 - Lateral and rear-delt calibration use 12–20 reps; pressing keeps 8–12. Older unfinished workouts retain their saved rep ranges and targets; missing legacy gym plans migrate to the former lineup. Existing logs remain compatible with export/import and encrypted repo backups.
 - Progress splits direct shoulder work into side, rear and overhead-press sets. No wrist-joint enlargement program, milestone or prediction is added.
+
+
+## Clear progression and Coach actions (1.5.1)
+
+The Coach card starts or resumes the suggested lifting session directly. A separate Progress & reasons view shows why each saved workout does or does not count toward six return visits. The guidance page uses named sections and the same direct start action. Existing visit-count rules and historical data are preserved.
+
+Rep targets compare each set number with the same set number on the latest saved matching-machine/load exposure, rather than using its last tired set for the next first-set target. Hard or below-range current sets suppress the push, and targets remain bounded by the saved range. Weight progression still runs independently of the return-visit count. Session summaries and journal details save and show each machine load decision. Green load panels, selected effort cards and action buttons explicitly use dark text.
