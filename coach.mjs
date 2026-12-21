@@ -45,11 +45,21 @@ export function recommendMachine(m,sets,{min=8,max=12}={}){
 
 // These transparent coaching rules are conservative product heuristics, not a health assessment.
 export function coachedVisits(state){
-  const c=state.coaching;if(!c)return [];
-  const dates=new Set();return state.sessions.filter(s=>{
+  const counted=new Set(coachVisitAudit(state).filter(v=>v.counted).map(v=>v.id));return state.sessions.filter(s=>counted.has(s.id));
+}
+export function coachVisitAudit(state){
+  const c=state.coaching,dates=new Set();
+  return state.sessions.map(s=>{
     const ids=(s.exerciseIds||WORKOUTS[s.workoutId]?.exerciseIds||[]).filter(id=>!EXERCISES[id]?.run);
-    const qualifies=s.coach?.enrollment===c.enrollment&&s.startedAt>=c.enrolledAt&&s.status==='complete'&&ids.length>=2&&ids.every(id=>s.sets.filter(v=>v.exerciseId===id&&!v.warmup).length>=(s.targets?.[id]??2));
-    if(!qualifies||dates.has(s.date))return false;dates.add(s.date);return true;
+    const missing=ids.filter(id=>s.sets.filter(v=>v.exerciseId===id&&!v.warmup).length<(s.targets?.[id]??2));
+    let reason='Counts toward your six return visits.',counted=false;
+    if(!c||s.coach?.enrollment!==c.enrollment||s.startedAt<c.enrolledAt)reason='Saved outside your current Coach enrollment.';
+    else if(!s.sets.length)reason='No working sets were saved.';
+    else if(s.status!=='complete'||missing.length)reason=missing.length?'Prescribed work unfinished: '+missing.map(id=>EXERCISES[id].short).join(', ')+'.':'Saved as a partial workout.';
+    else if(ids.length<2)reason='Fewer than two strength movements in the saved plan.';
+    else if(dates.has(s.date))reason='Another completed visit already counts for this day.';
+    else{counted=true;dates.add(s.date);}
+    return {id:s.id,date:s.date,workoutId:s.workoutId,counted,reason};
   });
 }
 export function coachPhase(state){const visits=coachedVisits(state).length;return {visits,returning:visits<6,label:visits<6?'Return & rebuild':'Build momentum'};}
@@ -100,10 +110,12 @@ export function bridgeMachine(m,now=Date.now()){
 export function nextSetTarget(state,s,id){
   const e={...EXERCISES[id],...s.repRanges?.[id]},key=s.machineKeys?.[id]||state.machineAssignments[id],m=state.machines[key],load=s.prescribedLoads?.[id]??m?.load;
   const own=s.sets.filter(v=>v.exerciseId===id&&(!e.machine||v.machineKey===key)),previous=own.at(-1);
-  const history=state.sessions.filter(v=>!s.coach||v.coach?.enrollment===s.coach.enrollment).flatMap(v=>v.sets).filter(v=>v.exerciseId===id&&(!e.machine||v.machineKey===key&&v.unit===m?.unit&&v.weight===load));
-  const last=previous||history.at(-1),sameLoad=!e.machine||last?.weight===load;
+  const exposures=state.sessions.filter(v=>!s.coach||v.coach?.enrollment===s.coach.enrollment).map(v=>v.sets.filter(v=>v.exerciseId===id&&(!e.machine||v.machineKey===key&&v.unit===m?.unit&&v.weight===load)).sort((a,b)=>a.setNumber-b.setNumber)).filter(v=>v.length);
+  const priorSlot=exposures.at(-1)?.find(v=>v.setNumber===own.length+1);
+  const last=priorSlot||previous,sameLoad=!e.machine||last?.weight===load;
   let reps=e.min,reason='Start with controlled reps; learn this exact movement.';
-  if(last&&sameLoad){reps=Math.max(e.min,Math.min(e.max,last.reps+(last.effort==='easy'||!previous&&last.effort==='target'?1:0)));reason=last.effort==='easy'||!previous&&last.effort==='target'?'Aim for one more clean rep if your planned reserve stays intact.':last.effort==='limit'?'Take extra rest. Use the easier prescription; stop if form is still difficult.':'Repeat clean reps before adding more.';}
+  if(last&&sameLoad){const advance=last.effort==='easy'||!!priorSlot&&last.effort==='target';reps=Math.max(e.min,Math.min(e.max,last.reps+(advance?1:0)));reason=advance?'Aim for one more clean rep than this set last time, if your planned reserve stays intact.':last.effort==='limit'?'Take extra rest. Use the easier prescription; stop if form is still difficult.':'Repeat clean reps before adding more.';}
+  if(previous&&(previous.effort==='limit'||previous.reps<e.min)){reps=e.min;reason='The last set was harder than planned. Rest longer and use the easier prescription.';}
   if(s.coach?.gentle){reps=e.min;reason='A gentler session today. Keep the target comfortable and skip the optional run if needed.';}
   if(m?.painHold||(state.coachPain||[]).some(p=>!p.resolved&&p.exerciseId===id)){return {reps:e.min,load,pause:true,reason:'This movement has a pain hold. Review it before lifting again.'};}
   return {reps,load,reason,reserve:s.coach?.reserve??(s.intensity==='build'?2:3)};

@@ -97,7 +97,7 @@ test('Undo does not duplicate progression and saving a partial session updates o
   assert.equal(app.state().machines['machine-a'].load,100);
   app.click('undo-set');app.log(12,100,'target');app.click('finish-early');
   assert.equal(app.state().machines['machine-a'].load,105);assert.equal(app.state().sessions.length,1);
-  assert.equal(app.state().sessions[0].status,'partial');
+  assert.equal(app.state().sessions[0].status,'partial');assert.equal(app.state().sessions[0].loadDecisions[0].load,105);assert.match(app.element('#overlay-root').innerHTML,/Your next loads/);assert.equal(core.validateBackup(app.persisted()).sessions[0].loadDecisions[0].load,105);
 });
 test('A completed lifting session counts even when its optional run is skipped',async()=>{
   const s=core.defaultState();s.activeSession=core.createSession('gymA',1);
@@ -162,6 +162,11 @@ test('A larger-pin review requires explicit approval and allows staying at the o
 test('Protein meal checks are reversible habits and do not invent grams or XP',async()=>{
   const app=await harness();await app.click('protein-check',{slot:'breakfast'});assert.equal(app.state().proteinChecks.length,1);assert.equal(core.proteinOn(app.state()),0);assert.equal(core.totalXP(app.state()),0);
   await app.click('protein-check',{slot:'breakfast'});assert.equal(app.state().proteinChecks.length,0);
+});
+test('Coach actions start the check-in directly and explain why saved visits do not count',async()=>{
+  const initial=core.defaultState();initial.coaching={version:1,enabled:true,enrollment:'coach-test',enrolledAt:Date.now()-10000,goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'};
+  const app=await harness(initial);assert.match(app.element('#app').innerHTML,/Progress &amp; reasons/);await app.click('coach-next');assert.match(app.element('#overlay-root').innerHTML,/What have you got today/);
+  await app.click('coach-open');assert.match(app.element('#overlay-root').innerHTML,/Why 0 of 6 visits count/);assert.doesNotMatch(app.element('#overlay-root').innerHTML,/Choose my lift/);await app.click('coach-next');assert.match(app.element('#overlay-root').innerHTML,/coach-ready/);
 });
 test('Switching a coached machine drops an earned extra set before using a new load',async()=>{
   const s=core.defaultState();s.activeSession=core.createSession('gymA',1);s.activeSession.exerciseIds=[...data.LEGACY_PLANS.gymA];s.activeSession.coach={enrollment:'test-coach',phase:'build',visit:7,readiness:{energy:'ready',sleep:'normal',recovery:'okay',pain:'no'},gentle:false,reserve:2,raised:['legpress']};s.activeSession.targets.legpress=3;
