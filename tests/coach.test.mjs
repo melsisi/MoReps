@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {configureMachine,trialMachine,recommendMachine,validateMachine,prepareMachine,bridgeMachine,coachPhase,coachSession,coachedVisits,nextSetTarget,coachReview} from '../coach.mjs';
+import {configureMachine,trialMachine,recommendMachine,validateMachine,prepareMachine,bridgeMachine,coachPhase,coachSession,coachedVisits,coachVisitAudit,nextSetTarget,coachReview} from '../coach.mjs';
 import {defaultState,createSession,validateBackup,dayKey} from '../core.mjs';
 const setup=()=>configureMachine({label:'Chest press · left wall',unit:'lb',min:10,max:200,step:5,notes:'Seat 4'});
 test('Calibration starts at actual minimum, increases only one pin, and is bounded to three trials',()=>{
@@ -13,6 +13,18 @@ test('Calibration starts at actual minimum, increases only one pin, and is bound
 
 const enroll=()=>({...defaultState(),coaching:{version:1,enabled:true,enrollment:'coach-test',enrolledAt:new Date('2026-10-01T12:00:00').getTime(),goal:'balanced',background:'returning',limitations:'none',notes:'',proteinHabit:'grams'}});
 const ready={energy:'ready',sleep:'normal',recovery:'okay',pain:'no'};
+test('Rep progression compares each set with its own prior performance, without copying last-set fatigue',()=>{
+  const state=enroll(),m={...setup(),status:'ready',load:40,exerciseId:'chestmachine'};state.machines={press:m};state.machineAssignments={chestmachine:'press'};
+  const set=(n,reps,effort='target')=>({exerciseId:'chestmachine',machineKey:'press',unit:'lb',weight:40,setNumber:n,reps,effort});
+  state.sessions=[{coach:{enrollment:state.coaching.enrollment},sets:[set(1,10),set(2,9)]}];
+  const s={coach:{enrollment:state.coaching.enrollment,reserve:2,gentle:false},sets:[],machineKeys:{chestmachine:'press'},prescribedLoads:{chestmachine:40}};
+  assert.equal(nextSetTarget(state,s,'chestmachine').reps,11);s.sets=[set(1,11)];assert.equal(nextSetTarget(state,s,'chestmachine').reps,10);
+  s.sets=[set(1,8,'limit')];assert.equal(nextSetTarget(state,s,'chestmachine').reps,8);
+});
+test('Visit explanations account for partial workouts without silently changing the completion count',()=>{
+  const state=enroll();exposure(state,'2026-11-01');const partial=exposure(state,'2026-11-02',{partial:true});partial.sets.pop();
+  const audit=coachVisitAudit(state);assert.equal(audit.filter(v=>v.counted).length,1);assert.match(audit[1].reason,/unfinished/);assert.match(audit[1].reason,/chest/i);assert.equal(coachPhase(state).visits,1);
+});
 function exposure(state,date,{partial=false,ids=['legpress','chestmachine'],load=100}={}){
   const now=new Date(date+'T12:00:00').getTime(),s=createSession('gymA',1,'build',now);s.exerciseIds=ids;s.targets=Object.fromEntries(ids.map(id=>[id,2]));coachSession(state,s,ready);
   s.sets=ids.flatMap(id=>Array.from({length:s.targets[id]},(_,i)=>({exerciseId:id,setNumber:i+1,reps:10,weight:load,machineKey:id+'-machine',unit:'lb',effort:'target',time:now})));
